@@ -1,13 +1,24 @@
-const { Client, Events, GatewayIntentBits, shouldUseGlobalFetchAndWebSocket, VoiceRegion, getInitialSendRateLimitState } = require('discord.js');
+const { Client, Events, GatewayIntentBits, shouldUseGlobalFetchAndWebSocket, VoiceRegion, getInitialSendRateLimitState, NewsChannel } = require('discord.js');
 let fs = require('fs');
+const express = require('express');
+const app = express();
+const PORT = process.env.PORT || 61722;
 const { token } = require('./config.json');
+const { findPackageJSON } = require('module');
+const { totalmem } = require('os');
+let EmojiLookup
 const client = new Client({ intents: [GatewayIntentBits.Guilds,
 		GatewayIntentBits.GuildMessages,
 		GatewayIntentBits.MessageContent,
 		GatewayIntentBits.GuildMembers,] });
 
-client.once(Events.ClientReady, (readyClient) => {
+client.once(Events.ClientReady, async (readyClient) => {
 	console.log(`Ready! Logged in as ${readyClient.user.tag}`);
+    const emojis = await readyClient.application.emojis.fetch();
+
+    EmojiLookup = Object.fromEntries(
+        emojis.map(emoji => [emoji.name, emoji.id])
+    );
 });
 client.login(token);
 
@@ -16,12 +27,73 @@ let Heartbeat = []
 let Attention = {"OnMessage":[]}
 let Cycle = 0
 
-
 //Memory
 let MemoryTemplate = {
     "Bank": {"555":0},
     "Admins" : ["555","569611563745542174"],
     "Responses" : ["hi lol"]
+}
+
+
+const TIMEOUT = 5000;
+
+
+
+function waitForMinecraftReturn() {
+    return new Promise((resolve, reject) => {
+        const interval = setInterval(() => {
+            if (MinecraftReturn !== "") {
+                clearInterval(interval);
+                clearTimeout(timer);
+                resolve(true);
+            }
+        }, 50);
+        const timer = setTimeout(() => {
+            clearInterval(interval);
+            resolve(false);
+        }, TIMEOUT);
+    });
+}
+
+
+
+//////////////////////////
+//  Minecraft Logic     //
+//////////////////////////
+
+
+
+let ToSendToMinecraft = "hi lol"
+let MinecraftReturn = ""
+
+app.get('/', (req, res) => {
+    res.send(ToSendToMinecraft);
+    ToSendToMinecraft = "hi lol"
+});
+
+app.post('/',express.text({ type: 'text/plain' }), (req, res) => {
+
+  MinecraftReturn = req.body
+  res.send('Got It <3');
+});
+
+app.listen(PORT, () => {
+  console.log(`Server is running on http://localhost:${PORT}`);
+});
+
+
+function MinecraftBlockToEmoji(MinecraftId){
+    console.log(MinecraftId)
+    let Name = MinecraftId.split(":")[1]
+    let EmojiId = EmojiLookup[Name]
+    if (Name == "turtle_advanced"){
+        return "<a:turtle_advanced2:1501254412570460360>"
+    }
+    
+    let NewString = "<:".concat(Name).concat(":").concat(EmojiId).concat(">")
+
+    
+    return NewString
 }
 
 
@@ -32,7 +104,6 @@ let MemoryTemplate = {
 
 //Basic Checkers//
 function IsMessage(message,Checking){
-    console.log(message)
     if (message.content == Checking){
         return true
     }
@@ -104,7 +175,6 @@ function Recall(){
     let LongTerm = fs.readFileSync('memory.json', 'utf8')
     Memory = JSON.parse(LongTerm)
     let Responses = fs.readFileSync('Responses.json', 'utf8')
-    console.log(Responses)
     Memory.Responses = JSON.parse(Responses)
 }
 
@@ -284,6 +354,7 @@ PayAttention({
     }]
 })
 
+//SimpleResponse
 PayAttention({
     "Checkers": [{
         "Function":IsMessage,
@@ -291,11 +362,59 @@ PayAttention({
     },AdminCheck],
     "Responses":[SendRandomResponse]
 })
+//PingResponse
+PayAttention({
+    "Checkers": [{
+        "Function":Contains,
+        "Arguments": [undefined,"<@1465411330122190891>"]
+    },AdminCheck],
+    "Responses":[SendRandomResponse]
+})
+
+PayAttention({
+    "Checkers": [{
+        "Function":Contains,
+        "Arguments": [undefined,"minecraftGetMap"]
+    },AdminCheck],
+    "Responses":[
+        {
+            "Function": async(message) => {
+                ToSendToMinecraft = "return 'map'"
+
+                let result = await waitForMinecraftReturn();
+                if (result == false){
+                    message.reply("Minecraft Server Offline Or Busy")
+                    MinecraftReturn = ""
+                    ToSendToMinecraft = "hi lol"
+                }else{
+                    let AreaData = JSON.parse(MinecraftReturn)
+                    MinecraftReturn = ""
+                    let ReplyString = ""
+                    AreaData = AreaData.reverse()
+                    let Width = 5
+                    let Total = 0
+                    AreaData.forEach(Block => {
+                        Total += 1
+                        ReplyString = ReplyString.concat(MinecraftBlockToEmoji(Block.name)).concat()
+
+                        if (Total == Width){
+                            ReplyString = ReplyString.concat("\n")
+                            Total = 0
+                        }
+
+                    });
+                    message.reply(ReplyString)
+                }
+                
+            },
+            "Arguments": [undefined]
+        }
+    ]
+})
 
 
 //Adding Memory To Heartbeat
 StartTask([200,Store])
-StartTask([5,() => {console.log(Memory)}])
-
+StartTask([5,() => {console.log()}])
 
 
