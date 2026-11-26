@@ -83,7 +83,6 @@ app.listen(PORT, () => {
 
 
 function MinecraftBlockToEmoji(MinecraftId){
-    console.log(MinecraftId)
     let Name = MinecraftId.split(":")[1]
     let EmojiId = EmojiLookup[Name]
     if (Name == "turtle_advanced"){
@@ -95,6 +94,40 @@ function MinecraftBlockToEmoji(MinecraftId){
     
     return NewString
 }
+
+
+function ParseMap(AreaData){
+    let ReplyString = ""
+    AreaData = AreaData.reverse()
+    let Width = 5
+    let Total = 0
+    AreaData.forEach(Block => {
+        Total += 1
+        ReplyString = ReplyString.concat(MinecraftBlockToEmoji(Block.name)).concat()
+
+        if (Total == Width){
+            ReplyString = ReplyString.concat("\n")
+            Total = 0
+        }
+
+    });
+    return ReplyString
+}
+
+
+async function MinecraftSendMap(message){
+    let result = await waitForMinecraftReturn();
+    if (result == false){
+        message.reply("Minecraft Server Offline Or Busy")
+        MinecraftReturn = ""
+        ToSendToMinecraft = "hi lol"
+    }else{
+        let ParsedReturn = JSON.parse(MinecraftReturn)
+        MinecraftReturn = ""
+        message.reply(ParseMap(ParsedReturn))
+    }
+}
+
 
 
 //////////////////////////
@@ -371,41 +404,83 @@ PayAttention({
     "Responses":[SendRandomResponse]
 })
 
+
+// Minecraft Attentions
+
 PayAttention({
     "Checkers": [{
-        "Function":Contains,
-        "Arguments": [undefined,"minecraftGetMap"]
+        "Function":IsMessage,
+        "Arguments": [undefined,"%view"]
     },AdminCheck],
     "Responses":[
         {
             "Function": async(message) => {
                 ToSendToMinecraft = "return 'map'"
+                MinecraftSendMap(message)
+            },
+            "Arguments": [undefined]
+        }
+    ]
+})
 
-                let result = await waitForMinecraftReturn();
-                if (result == false){
-                    message.reply("Minecraft Server Offline Or Busy")
-                    MinecraftReturn = ""
-                    ToSendToMinecraft = "hi lol"
-                }else{
-                    let AreaData = JSON.parse(MinecraftReturn)
-                    MinecraftReturn = ""
-                    let ReplyString = ""
-                    AreaData = AreaData.reverse()
-                    let Width = 5
-                    let Total = 0
-                    AreaData.forEach(Block => {
-                        Total += 1
-                        ReplyString = ReplyString.concat(MinecraftBlockToEmoji(Block.name)).concat()
+PayAttention({
+    "Checkers": [{
+        "Function":Contains,
+        "Arguments": [undefined,"%left"]
+    },AdminCheck],
+    "Responses":[
+        {
+            "Function": async(message) => {
+                ToSendToMinecraft = "turtle.turnRight(); turtle.dig(); turtle.forward();turtle.turnLeft();return 'map'"
+                MinecraftSendMap(message)
+            },
+            "Arguments": [undefined]
+        }
+    ]
+})
 
-                        if (Total == Width){
-                            ReplyString = ReplyString.concat("\n")
-                            Total = 0
-                        }
+PayAttention({
+    "Checkers": [{
+        "Function":Contains,
+        "Arguments": [undefined,"%right"]
+    },AdminCheck],
+    "Responses":[
+        {
+            "Function": async(message) => {
+                ToSendToMinecraft = "turtle.turnLeft(); turtle.dig(); turtle.forward();turtle.turnRight();return 'map'"
+                MinecraftSendMap(message)
+            },
+            "Arguments": [undefined]
+        }
+    ]
+})
 
-                    });
-                    message.reply(ReplyString)
-                }
-                
+PayAttention({
+    "Checkers": [{
+        "Function":Contains,
+        "Arguments": [undefined,"%up"]
+    },AdminCheck],
+    "Responses":[
+        {
+            "Function": async(message) => {
+                ToSendToMinecraft = "turtle.digUp(); turtle.up();return 'map'"
+                MinecraftSendMap(message)
+            },
+            "Arguments": [undefined]
+        }
+    ]
+})
+
+PayAttention({
+    "Checkers": [{
+        "Function":Contains,
+        "Arguments": [undefined,"%down"]
+    },AdminCheck],
+    "Responses":[
+        {
+            "Function": async(message) => {
+                 ToSendToMinecraft = "turtle.digDown(); turtle.down();return 'map'"
+                MinecraftSendMap(message)
             },
             "Arguments": [undefined]
         }
